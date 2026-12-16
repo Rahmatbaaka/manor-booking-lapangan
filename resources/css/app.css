@@ -1,0 +1,39 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+    html {
+        scroll-behavior: smooth;
+    }
+
+    body {
+        @apply bg-brutal_cream text-black dark:bg-brutal_dark dark:text-white font-sans antialiased transition-colors duration-150;
+    }
+}
+
+@layer components {
+    .card-brutal {
+        @apply bg-white dark:bg-brutal_card_dark border-2 border-black dark:border-zinc-700 shadow-brutal dark:shadow-[4px_4px_0px_0px_#000000] transition-all;
+    }
+
+    .btn-brutal-yellow {
+        @apply inline-flex items-center justify-center gap-2 bg-brutal_yellow hover:bg-brutal_yellow_hover text-black font-extrabold uppercase tracking-wide border-2 border-black shadow-brutal active:translate-x-[2px] active:translate-y-[2px] active:shadow-none px-5 py-2.5 transition-all;
+    }
+
+    .btn-brutal-dark {
+        @apply inline-flex items-center justify-center gap-2 bg-black dark:bg-white text-brutal_yellow dark:text-black font-bold uppercase tracking-wide border-2 border-black dark:border-zinc-700 shadow-brutal_sm dark:shadow-[2px_2px_0px_0px_#000000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none px-4 py-2 transition-all;
+    }
+
+    .btn-brutal-outline {
+        @apply inline-flex items-center justify-center gap-2 bg-white dark:bg-brutal_card_dark text-black dark:text-white hover:bg-brutal_tint dark:hover:bg-zinc-800 font-bold uppercase tracking-wide border-2 border-black dark:border-zinc-700 shadow-brutal_sm dark:shadow-[2px_2px_0px_0px_#000000] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none px-4 py-2 transition-all;
+    }
+
+    .input-brutal {
+        @apply w-full bg-white dark:bg-brutal_dark text-black dark:text-white border-2 border-black dark:border-zinc-600 focus:ring-0 focus:border-manor_teal dark:focus:border-zinc-300 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 shadow-brutal_sm dark:shadow-[2px_2px_0px_0px_#000000] px-3.5 py-2.5 font-medium transition-all;
+    }
+
+    .badge-brutal {
+        @apply inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-extrabold uppercase tracking-wider border-2 border-black shadow-brutal_sm dark:shadow-[2px_2px_0px_0px_#000000];
+    }
+}
