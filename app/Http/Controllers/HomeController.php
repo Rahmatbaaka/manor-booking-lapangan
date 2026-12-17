@@ -7,12 +7,17 @@ use App\Models\Court;
 use App\Models\CourtUnavailability;
 use App\Models\SportCategory;
 use App\Models\VenueSetting;
+use App\Services\BookingService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class HomeController extends Controller
 {
+    /**
+     * Create a new controller instance.
+     */
+    public function __construct(private readonly BookingService $booking_service) {}
     /**
      * Display the public landing page with venue info, courts, and daily schedule matrix.
      */
@@ -42,7 +47,7 @@ class HomeController extends Controller
             )->values()
             : $all_active_courts;
 
-        $time_slots = $this->build_hourly_time_slots($venue_setting);
+        $time_slots = $this->build_hourly_time_slots($selected_date);
 
         [$schedule_matrix, $blocked_reasons] = $this->build_schedule_matrix(
             $all_active_courts,
@@ -51,9 +56,8 @@ class HomeController extends Controller
         );
 
         $available_courts_count = $all_active_courts->where('status', 'available')->count();
-        $min_hourly_rate = (int) ($all_active_courts->where('status', 'available')->min('hourly_rate')
-            ?? $all_active_courts->min('hourly_rate')
-            ?? 0);
+        $min_hourly_rate = (int) config('booking.rates.day_rate', 75000);
+        $night_hourly_rate = (int) config('booking.rates.night_rate', 100000);
 
         return view('public.home', compact(
             'venue_setting',
@@ -66,7 +70,8 @@ class HomeController extends Controller
             'schedule_matrix',
             'blocked_reasons',
             'available_courts_count',
-            'min_hourly_rate'
+            'min_hourly_rate',
+            'night_hourly_rate'
         ));
     }
 
@@ -87,30 +92,29 @@ class HomeController extends Controller
     }
 
     /**
-     * Generate 1-hour time slots based on venue opening and closing hours.
+     * Generate 1-hour time slots based on weekday/weekend operating hours and day/night rates.
      *
-     * @return array<int, array{start: string, end: string, label: string}>
+     * @return array<int, array{start: string, end: string, label: string, price: int, price_label: string}>
      */
-    private function build_hourly_time_slots(?VenueSetting $venue_setting): array
+    private function build_hourly_time_slots(string $selected_date): array
     {
-        $open_hour = (int) substr((string) ($venue_setting?->open_time ?? '08:00:00'), 0, 2);
-        $close_hour = (int) substr((string) ($venue_setting?->close_time ?? '22:00:00'), 0, 2);
-
-        if ($close_hour <= $open_hour) {
-            $open_hour = 8;
-            $close_hour = 22;
-        }
+        $operating_hours = $this->booking_service->get_operating_hours(Carbon::parse($selected_date));
+        $open_hour = $operating_hours['open_hour'];
+        $close_hour = $operating_hours['close_hour'];
 
         $slots = [];
 
         for ($hour = $open_hour; $hour < $close_hour; $hour++) {
             $start_time = sprintf('%02d:00:00', $hour);
             $end_time = sprintf('%02d:00:00', $hour + 1);
+            $price = $this->booking_service->get_slot_price($hour);
 
             $slots[] = [
                 'start' => $start_time,
                 'end' => $end_time,
                 'label' => sprintf('%02d:00', $hour),
+                'price' => $price,
+                'price_label' => ($price / 1000).'k',
             ];
         }
 
@@ -183,8 +187,14 @@ class HomeController extends Controller
                     continue;
                 }
 
-                if ($overlapping_bookings->isNotEmpty()) {
+                if ($overlapping_bookings->contains('status', 'waiting_verification')) {
                     $matrix[$court->id][$slot['start']] = 'pending';
+
+                    continue;
+                }
+
+                if ($overlapping_bookings->contains('status', 'pending_payment')) {
+                    $matrix[$court->id][$slot['start']] = 'waiting_payment';
 
                     continue;
                 }

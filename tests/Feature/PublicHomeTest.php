@@ -31,7 +31,8 @@ class PublicHomeTest extends TestCase
             ->assertSee('https://maps.google.com/?q=FIKK+UNESA+Lidah+Wetan+Surabaya')
             ->assertSee('Lapangan Basket A')
             ->assertSee('Lapangan Basket B')
-            ->assertSee('Rp 100.000 / JAM')
+            ->assertSee('Rp 75.000 (Siang)')
+            ->assertSee('Rp 100.000 (Malam)')
             ->assertSee('Matriks Cek Jadwal Harian');
     }
 

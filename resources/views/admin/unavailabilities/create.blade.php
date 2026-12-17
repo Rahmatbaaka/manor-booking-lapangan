@@ -48,6 +48,20 @@
                     @enderror
                 </div>
 
+                <div class="flex items-center gap-2.5">
+                    <input
+                        id="full_day"
+                        type="checkbox"
+                        name="full_day"
+                        value="1"
+                        {{ old('full_day') ? 'checked' : '' }}
+                        class="h-4 w-4 border-2 border-black text-black focus:ring-0"
+                    >
+                    <label for="full_day" class="text-xs font-black uppercase tracking-wider cursor-pointer">
+                        Blokir Seharian Penuh (otomatis mengikuti jam operasional tanggal tersebut)
+                    </label>
+                </div>
+
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
                     <div>
                         <label for="start_time" class="block text-xs font-black uppercase tracking-wider mb-1.5">

@@ -53,7 +53,7 @@ class BookingFlowAndVerificationTest extends TestCase
         $booking = Booking::firstOrFail();
         $response->assertRedirect(route('user.bookings.payment', $booking));
 
-        $this->assertSame(200000, $booking->total_price);
+        $this->assertSame(150000, $booking->total_price);
         $this->assertSame('pending_payment', $booking->status);
         $this->assertStringStartsWith('MNR-', $booking->invoice_code);
         $this->assertNotNull($booking->payment_deadline);

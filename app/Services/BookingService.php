@@ -7,7 +7,6 @@ use App\Models\Court;
 use App\Models\CourtUnavailability;
 use App\Models\PaymentMethod;
 use App\Models\User;
-use App\Models\VenueSetting;
 use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +16,90 @@ use Illuminate\Validation\ValidationException;
 
 class BookingService
 {
+    /**
+     * Get operating hours for the given date (Mon-Fri 15:00-22:00, Sat-Sun 07:00-22:00).
+     *
+     * @return array{open_hour: int, close_hour: int, open_time: string, close_time: string, is_weekend: bool}
+     */
+    public function get_operating_hours(Carbon $date): array
+    {
+        $is_weekend = $date->isWeekend();
+        $schedule = config('booking.operating_hours.'.($is_weekend ? 'weekend' : 'weekday'));
+
+        $open_hour = (int) ($schedule['open_hour'] ?? ($is_weekend ? 7 : 15));
+        $close_hour = (int) ($schedule['close_hour'] ?? 22);
+
+        return [
+            'open_hour' => $open_hour,
+            'close_hour' => $close_hour,
+            'open_time' => sprintf('%02d:00', $open_hour),
+            'close_time' => sprintf('%02d:00', $close_hour),
+            'is_weekend' => $is_weekend,
+        ];
+    }
+
+    /**
+     * Get the hourly rate for a specific starting hour (07:00-18:00 = 75.000, 18:00-22:00 = 100.000).
+     */
+    public function get_slot_price(int $hour): int
+    {
+        $night_start_hour = (int) config('booking.rates.night_start_hour', 18);
+        $day_rate = (int) config('booking.rates.day_rate', 75000);
+        $night_rate = (int) config('booking.rates.night_rate', 100000);
+
+        return $hour >= $night_start_hour ? $night_rate : $day_rate;
+    }
+
+    /**
+     * Calculate total booking price iteratively per hour across day and night boundaries.
+     */
+    public function calculate_booking_price(int $start_hour, int $end_hour): int
+    {
+        $total_price = 0;
+
+        for ($hour = $start_hour; $hour < $end_hour; $hour++) {
+            $total_price += $this->get_slot_price($hour);
+        }
+
+        return $total_price;
+    }
+
+    /**
+     * Get a detailed day/night hour and subtotal breakdown for a booking time range.
+     *
+     * @return array{day_hours: int, night_hours: int, day_rate: int, night_rate: int, day_subtotal: int, night_subtotal: int, total_price: int}
+     */
+    public function get_price_breakdown(int $start_hour, int $end_hour): array
+    {
+        $night_start_hour = (int) config('booking.rates.night_start_hour', 18);
+        $day_rate = (int) config('booking.rates.day_rate', 75000);
+        $night_rate = (int) config('booking.rates.night_rate', 100000);
+
+        $day_hours = 0;
+        $night_hours = 0;
+
+        for ($hour = $start_hour; $hour < $end_hour; $hour++) {
+            if ($hour >= $night_start_hour) {
+                $night_hours++;
+            } else {
+                $day_hours++;
+            }
+        }
+
+        $day_subtotal = $day_hours * $day_rate;
+        $night_subtotal = $night_hours * $night_rate;
+
+        return [
+            'day_hours' => $day_hours,
+            'night_hours' => $night_hours,
+            'day_rate' => $day_rate,
+            'night_rate' => $night_rate,
+            'day_subtotal' => $day_subtotal,
+            'night_subtotal' => $night_subtotal,
+            'total_price' => $day_subtotal + $night_subtotal,
+        ];
+    }
+
     /**
      * Mark overdue pending_payment bookings as expired so slots are released.
      */
@@ -61,7 +144,8 @@ class BookingService
         string $booking_date,
         string $start_time,
         string $end_time,
-        bool $lock_for_update = false
+        bool $lock_for_update = false,
+        ?int $exclude_booking_id = null
     ): bool {
         if ($this->find_blocking_unavailability($court_id, $booking_date, $start_time, $end_time, $lock_for_update)) {
             return false;
@@ -69,6 +153,7 @@ class BookingService
 
         $query = Booking::where('court_id', $court_id)
             ->whereDate('booking_date', $booking_date)
+            ->when($exclude_booking_id, fn ($q) => $q->whereKeyNot($exclude_booking_id))
             ->where(function ($status_query): void {
                 $status_query->whereIn('status', ['approved', 'waiting_verification'])
                     ->orWhere(function ($pending_query): void {
@@ -99,7 +184,7 @@ class BookingService
             $this->expire_overdue_bookings();
 
             $court = Court::with('sport_category')
-                ->whereKey((int) $data['court_id'])
+                ->where('id', (int) $data['court_id'])
                 ->lockForUpdate()
                 ->firstOrFail();
 
@@ -112,7 +197,12 @@ class BookingService
             $booking_date = Carbon::parse($data['booking_date'])->toDateString();
             $duration_hours = (int) $data['duration_hours'];
             $start_carbon = Carbon::createFromFormat('Y-m-d H:i', $booking_date.' '.substr($data['start_time'], 0, 5));
-            $end_carbon = $start_carbon->copy()->addHours($duration_hours);
+
+            if ($start_carbon->minute !== 0) {
+                throw ValidationException::withMessages([
+                    'start_time' => 'Jam mulai pemesanan harus berupa jam bulat (menit 00).',
+                ]);
+            }
 
             if ($start_carbon->lt(now()->addHour())) {
                 throw ValidationException::withMessages([
@@ -120,21 +210,18 @@ class BookingService
                 ]);
             }
 
-            $venue_setting = VenueSetting::first();
-            $open_time = substr((string) ($venue_setting?->open_time ?? '08:00:00'), 0, 5);
-            $close_time = substr((string) ($venue_setting?->close_time ?? '22:00:00'), 0, 5);
+            $operating_hours = $this->get_operating_hours($start_carbon);
+            $start_hour = $start_carbon->hour;
+            $end_hour = $start_hour + $duration_hours;
 
-            $open_carbon = Carbon::createFromFormat('Y-m-d H:i', $booking_date.' '.$open_time);
-            $close_carbon = Carbon::createFromFormat('Y-m-d H:i', $booking_date.' '.$close_time);
-
-            if ($start_carbon->lt($open_carbon) || $end_carbon->gt($close_carbon)) {
+            if ($start_hour < $operating_hours['open_hour'] || $end_hour > $operating_hours['close_hour']) {
                 throw ValidationException::withMessages([
-                    'start_time' => "Jam pemesanan harus berada di dalam jam operasional venue ({$open_time} – {$close_time} WIB).",
+                    'start_time' => "Jam pemesanan harus berada di dalam jam operasional hari tersebut ({$operating_hours['open_time']} – {$operating_hours['close_time']} WIB).",
                 ]);
             }
 
-            $start_time_sql = $start_carbon->format('H:i:s');
-            $end_time_sql = $end_carbon->format('H:i:s');
+            $start_time_sql = sprintf('%02d:00:00', $start_hour);
+            $end_time_sql = sprintf('%02d:00:00', $end_hour);
 
             $blocking_unavailability = $this->find_blocking_unavailability(
                 $court->id,
@@ -164,6 +251,9 @@ class BookingService
                 ]);
             }
 
+            $total_price = $this->calculate_booking_price($start_hour, $end_hour);
+            $deadline_minutes = (int) config('booking.payment_deadline_minutes', 30);
+
             return Booking::create([
                 'invoice_code' => $this->generate_unique_invoice_code(),
                 'user_id' => $user->id,
@@ -172,9 +262,9 @@ class BookingService
                 'start_time' => $start_time_sql,
                 'end_time' => $end_time_sql,
                 'duration_hours' => $duration_hours,
-                'total_price' => $court->hourly_rate * $duration_hours,
+                'total_price' => $total_price,
                 'status' => 'pending_payment',
-                'payment_deadline' => now()->addMinutes(30),
+                'payment_deadline' => now()->addMinutes($deadline_minutes),
             ]);
         });
     }
@@ -189,8 +279,14 @@ class BookingService
         PaymentMethod $payment_method,
         UploadedFile $proof_file
     ): Booking {
+        $this->expire_overdue_bookings();
+
         return DB::transaction(function () use ($booking, $payment_method, $proof_file): Booking {
-            $locked_booking = Booking::whereKey($booking->id)
+            $locked_booking = Booking::where('id', $booking->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            Court::where('id', $locked_booking->court_id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
@@ -205,6 +301,21 @@ class BookingService
 
                 throw ValidationException::withMessages([
                     'payment_proof' => 'Batas waktu pembayaran (30 menit) telah berakhir. Silakan buat pemesanan ulang.',
+                ]);
+            }
+
+            $is_slot_still_available = $this->check_schedule_availability(
+                $locked_booking->court_id,
+                $locked_booking->booking_date->toDateString(),
+                $locked_booking->start_time,
+                $locked_booking->end_time,
+                lock_for_update: true,
+                exclude_booking_id: $locked_booking->id
+            );
+
+            if (! $is_slot_still_available) {
+                throw ValidationException::withMessages([
+                    'payment_proof' => 'Slot jadwal ini sudah diambil oleh pengguna lain atau diblokir Admin.',
                 ]);
             }
 
@@ -238,7 +349,7 @@ class BookingService
     public function approve_booking(Booking $booking, User $admin, ?string $admin_note = null): Booking
     {
         return DB::transaction(function () use ($booking, $admin, $admin_note): Booking {
-            $locked_booking = Booking::whereKey($booking->id)
+            $locked_booking = Booking::where('id', $booking->id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
@@ -282,7 +393,7 @@ class BookingService
     public function reject_booking(Booking $booking, User $admin, string $admin_note): Booking
     {
         return DB::transaction(function () use ($booking, $admin, $admin_note): Booking {
-            $locked_booking = Booking::whereKey($booking->id)
+            $locked_booking = Booking::where('id', $booking->id)
                 ->lockForUpdate()
                 ->firstOrFail();
 

@@ -65,8 +65,12 @@ class AdminBookingController extends Controller
         $this->booking_service->expire_overdue_bookings();
 
         $booking->refresh()->load(['user', 'court.sport_category', 'payment_method', 'verifier']);
+        $price_breakdown = $this->booking_service->get_price_breakdown(
+            (int) substr($booking->start_time, 0, 2),
+            (int) substr($booking->end_time, 0, 2)
+        );
 
-        return view('admin.bookings.show', compact('booking'));
+        return view('admin.bookings.show', compact('booking', 'price_breakdown'));
     }
 
     /**
@@ -120,8 +124,12 @@ class AdminBookingController extends Controller
 
         $booking->load(['user', 'court.sport_category', 'payment_method', 'verifier']);
         $venue_setting = VenueSetting::first();
+        $price_breakdown = $this->booking_service->get_price_breakdown(
+            (int) substr($booking->start_time, 0, 2),
+            (int) substr($booking->end_time, 0, 2)
+        );
 
-        $pdf = Pdf::loadView('user.receipt_pdf', compact('booking', 'venue_setting'))
+        $pdf = Pdf::loadView('user.receipt_pdf', compact('booking', 'venue_setting', 'price_breakdown'))
             ->setPaper('a4', 'portrait');
 
         return $pdf->download("struk-{$booking->invoice_code}.pdf");

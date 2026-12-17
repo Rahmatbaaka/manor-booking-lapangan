@@ -27,7 +27,7 @@ class StoreBookingRequest extends FormRequest
             'court_id' => ['required', 'integer', 'exists:courts,id'],
             'booking_date' => ['required', 'date', 'after_or_equal:today'],
             'start_time' => ['required', 'date_format:H:i'],
-            'duration_hours' => ['required', 'integer', 'min:1', 'max:12'],
+            'duration_hours' => ['required', 'integer', 'min:1', 'max:15'],
         ];
     }
 
@@ -50,6 +50,15 @@ class StoreBookingRequest extends FormRequest
                 try {
                     $start_carbon = Carbon::createFromFormat('Y-m-d H:i', $booking_date.' '.$start_time);
                 } catch (\Throwable) {
+                    return;
+                }
+
+                if ($start_carbon && $start_carbon->minute !== 0) {
+                    $validator->errors()->add(
+                        'start_time',
+                        'Jam mulai pemesanan harus berupa jam bulat (menit 00).'
+                    );
+
                     return;
                 }
 

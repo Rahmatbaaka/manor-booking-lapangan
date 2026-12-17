@@ -51,16 +51,16 @@ class UserBookingController extends Controller
             ->get();
 
         $venue_setting = VenueSetting::first();
-        $open_hour = (int) substr((string) ($venue_setting?->open_time ?? '08:00:00'), 0, 2);
-        $close_hour = (int) substr((string) ($venue_setting?->close_time ?? '22:00:00'), 0, 2);
-
-        if ($close_hour <= $open_hour) {
-            $open_hour = 8;
-            $close_hour = 22;
-        }
+        $weekend_open = (int) config('booking.operating_hours.weekend.open_hour', 7);
+        $weekend_close = (int) config('booking.operating_hours.weekend.close_hour', 22);
+        $weekday_hours = config('booking.operating_hours.weekday');
+        $weekend_hours = config('booking.operating_hours.weekend');
+        $day_rate = (int) config('booking.rates.day_rate', 75000);
+        $night_rate = (int) config('booking.rates.night_rate', 100000);
+        $night_start_hour = (int) config('booking.rates.night_start_hour', 18);
 
         $start_time_options = [];
-        for ($hour = $open_hour; $hour < $close_hour; $hour++) {
+        for ($hour = $weekend_open; $hour < $weekend_close; $hour++) {
             $start_time_options[] = sprintf('%02d:00', $hour);
         }
 
@@ -72,6 +72,11 @@ class UserBookingController extends Controller
             'courts',
             'venue_setting',
             'start_time_options',
+            'weekday_hours',
+            'weekend_hours',
+            'day_rate',
+            'night_rate',
+            'night_start_hour',
             'selected_court_id',
             'selected_date',
             'selected_start_time'
@@ -109,7 +114,12 @@ class UserBookingController extends Controller
             ->orderBy('provider_name')
             ->get();
 
-        return view('user.booking_payment', compact('booking', 'payment_methods'));
+        $price_breakdown = $this->booking_service->get_price_breakdown(
+            (int) substr($booking->start_time, 0, 2),
+            (int) substr($booking->end_time, 0, 2)
+        );
+
+        return view('user.booking_payment', compact('booking', 'payment_methods', 'price_breakdown'));
     }
 
     /**
@@ -149,8 +159,12 @@ class UserBookingController extends Controller
 
         $booking->load(['user', 'court.sport_category', 'payment_method', 'verifier']);
         $venue_setting = VenueSetting::first();
+        $price_breakdown = $this->booking_service->get_price_breakdown(
+            (int) substr($booking->start_time, 0, 2),
+            (int) substr($booking->end_time, 0, 2)
+        );
 
-        $pdf = Pdf::loadView('user.receipt_pdf', compact('booking', 'venue_setting'))
+        $pdf = Pdf::loadView('user.receipt_pdf', compact('booking', 'venue_setting', 'price_breakdown'))
             ->setPaper('a4', 'portrait');
 
         return $pdf->download("struk-{$booking->invoice_code}.pdf");

@@ -5,13 +5,18 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Court;
 use App\Models\CourtUnavailability;
-use App\Models\VenueSetting;
+use App\Services\BookingService;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class CourtUnavailabilityController extends Controller
 {
+    /**
+     * Create a new controller instance.
+     */
+    public function __construct(private readonly BookingService $booking_service) {}
     /**
      * Display a listing of admin schedule blocks.
      */
@@ -35,14 +40,8 @@ class CourtUnavailabilityController extends Controller
             ->orderBy('court_name')
             ->get();
 
-        $venue_setting = VenueSetting::first();
-        $open_hour = (int) substr((string) ($venue_setting?->open_time ?? '08:00:00'), 0, 2);
-        $close_hour = (int) substr((string) ($venue_setting?->close_time ?? '22:00:00'), 0, 2);
-
-        if ($close_hour <= $open_hour) {
-            $open_hour = 8;
-            $close_hour = 22;
-        }
+        $open_hour = (int) config('booking.operating_hours.weekend.open_hour', 7);
+        $close_hour = (int) config('booking.operating_hours.weekend.close_hour', 22);
 
         $time_options = [];
         for ($hour = $open_hour; $hour <= $close_hour; $hour++) {
@@ -57,6 +56,19 @@ class CourtUnavailabilityController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
+        $is_full_day = $request->boolean('full_day');
+
+        if ($is_full_day && $request->filled('unavailable_date')) {
+            $operating_hours = $this->booking_service->get_operating_hours(
+                Carbon::parse((string) $request->input('unavailable_date'))
+            );
+
+            $request->merge([
+                'start_time' => $operating_hours['open_time'],
+                'end_time' => $operating_hours['close_time'],
+            ]);
+        }
+
         $request->merge([
             'court_id' => $request->input('court_id') ?: null,
             'start_time' => substr((string) $request->input('start_time'), 0, 5),
@@ -70,6 +82,20 @@ class CourtUnavailabilityController extends Controller
             'end_time' => ['required', 'date_format:H:i', 'after:start_time'],
             'reason' => ['required', 'string', 'max:150'],
         ]);
+
+        $operating_hours = $this->booking_service->get_operating_hours(
+            Carbon::parse($validated_data['unavailable_date'])
+        );
+        $start_hour = (int) substr($validated_data['start_time'], 0, 2);
+        $end_hour = (int) substr($validated_data['end_time'], 0, 2);
+
+        if ($start_hour < $operating_hours['open_hour'] || $end_hour > $operating_hours['close_hour']) {
+            return back()
+                ->withInput()
+                ->withErrors([
+                    'start_time' => "Jam blokir harus berada dalam jam operasional hari tersebut ({$operating_hours['open_time']} – {$operating_hours['close_time']} WIB).",
+                ]);
+        }
 
         $validated_data['start_time'] .= ':00';
         $validated_data['end_time'] .= ':00';

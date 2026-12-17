@@ -53,10 +53,24 @@
                     </div>
                 </div>
 
-                <div class="border-t-2 border-black dark:border-zinc-700 pt-4 bg-brutal_yellow text-black p-4 border-2 border-black">
-                    <div class="text-[11px] font-black uppercase tracking-wider">Total yang Harus Ditransfer</div>
-                    <div class="mt-1 font-mono text-2xl font-black">
-                        Rp {{ number_format($booking->total_price, 0, ',', '.') }}
+                <div class="border-t-2 border-black dark:border-zinc-700 pt-4 bg-brutal_yellow text-black p-4 border-2 border-black space-y-2">
+                    @if ($price_breakdown['day_hours'] > 0)
+                        <div class="flex justify-between text-xs font-bold">
+                            <span>Jam Siang ({{ $price_breakdown['day_hours'] }} jam &times; Rp 75.000)</span>
+                            <span class="font-mono">Rp {{ number_format($price_breakdown['day_subtotal'], 0, ',', '.') }}</span>
+                        </div>
+                    @endif
+                    @if ($price_breakdown['night_hours'] > 0)
+                        <div class="flex justify-between text-xs font-bold">
+                            <span>Jam Malam ({{ $price_breakdown['night_hours'] }} jam &times; Rp 100.000)</span>
+                            <span class="font-mono">Rp {{ number_format($price_breakdown['night_subtotal'], 0, ',', '.') }}</span>
+                        </div>
+                    @endif
+                    <div class="border-t border-black pt-2">
+                        <div class="text-[11px] font-black uppercase tracking-wider">Total yang Harus Ditransfer</div>
+                        <div class="mt-1 font-mono text-2xl font-black">
+                            Rp {{ number_format($booking->total_price, 0, ',', '.') }}
+                        </div>
                     </div>
                 </div>
 

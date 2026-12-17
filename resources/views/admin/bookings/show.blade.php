@@ -76,6 +76,17 @@
                             <div class="font-mono text-lg font-black text-black dark:text-brutal_yellow">
                                 Rp {{ number_format($booking->total_price, 0, ',', '.') }}
                             </div>
+                            <div class="text-[11px] font-mono text-zinc-600 dark:text-zinc-400">
+                                @if ($price_breakdown['day_hours'] > 0)
+                                    Siang: {{ $price_breakdown['day_hours'] }}j &times; 75k
+                                @endif
+                                @if ($price_breakdown['day_hours'] > 0 && $price_breakdown['night_hours'] > 0)
+                                    &bull;
+                                @endif
+                                @if ($price_breakdown['night_hours'] > 0)
+                                    Malam: {{ $price_breakdown['night_hours'] }}j &times; 100k
+                                @endif
+                            </div>
                         </div>
                     </div>
                 </div>

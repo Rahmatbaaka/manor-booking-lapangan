@@ -237,9 +237,23 @@
 
             <div class="total-box">
                 <table class="total-table">
+                    @if (isset($price_breakdown))
+                        @if ($price_breakdown['day_hours'] > 0)
+                            <tr>
+                                <td style="font-size: 11px; padding-bottom: 4px;">Jam Siang ({{ $price_breakdown['day_hours'] }} jam &times; Rp 75.000)</td>
+                                <td style="font-size: 11px; text-align: right; padding-bottom: 4px;">Rp {{ number_format($price_breakdown['day_subtotal'], 0, ',', '.') }}</td>
+                            </tr>
+                        @endif
+                        @if ($price_breakdown['night_hours'] > 0)
+                            <tr>
+                                <td style="font-size: 11px; padding-bottom: 4px;">Jam Malam ({{ $price_breakdown['night_hours'] }} jam &times; Rp 100.000)</td>
+                                <td style="font-size: 11px; text-align: right; padding-bottom: 4px;">Rp {{ number_format($price_breakdown['night_subtotal'], 0, ',', '.') }}</td>
+                            </tr>
+                        @endif
+                    @endif
                     <tr>
-                        <td class="total-label">Total Pembayaran</td>
-                        <td class="total-amount">
+                        <td class="total-label" style="border-top: 1px solid #000000; padding-top: 6px;">Total Pembayaran</td>
+                        <td class="total-amount" style="border-top: 1px solid #000000; padding-top: 6px;">
                             Rp {{ number_format($booking->total_price, 0, ',', '.') }}
                         </td>
                     </tr>

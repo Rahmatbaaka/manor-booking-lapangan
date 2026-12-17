@@ -33,18 +33,36 @@
         x-data="{
             court_rates: @js($court_rates),
             time_options: @js($start_time_options),
+            weekday_hours: @js($weekday_hours),
+            weekend_hours: @js($weekend_hours),
+            day_rate: {{ $day_rate }},
+            night_rate: {{ $night_rate }},
+            night_start_hour: {{ $night_start_hour }},
             min_booking_iso: '{{ now()->addHour()->format('Y-m-d\TH:i') }}',
             court_id: '{{ old('court_id', $selected_court_id ?? ($courts->first()?->id ?? '')) }}',
             booking_date: '{{ old('booking_date', $selected_date) }}',
-            start_time: '{{ old('start_time', $selected_start_time ?? ($start_time_options[0] ?? '08:00')) }}',
+            start_time: '{{ old('start_time', $selected_start_time ?? ($start_time_options[0] ?? '15:00')) }}',
             duration_hours: {{ (int) old('duration_hours', 1) }},
+            get operating_hours() {
+                if (!this.booking_date) return this.weekday_hours;
+                const day = new Date(this.booking_date + 'T00:00:00').getDay();
+                return (day === 0 || day === 6) ? this.weekend_hours : this.weekday_hours;
+            },
+            is_outside_operating_hours(time_option) {
+                if (!time_option) return false;
+                const hour = parseInt(time_option.split(':')[0], 10);
+                return hour < this.operating_hours.open_hour || hour >= this.operating_hours.close_hour;
+            },
             is_slot_closed(time_option) {
                 if (!this.booking_date || !time_option) return false;
                 return (this.booking_date + 'T' + time_option) < this.min_booking_iso;
             },
+            is_slot_unavailable(time_option) {
+                return this.is_outside_operating_hours(time_option) || this.is_slot_closed(time_option);
+            },
             sync_available_start_time() {
-                if (this.is_slot_closed(this.start_time)) {
-                    const first_open = this.time_options.find(t => !this.is_slot_closed(t));
+                if (this.is_slot_unavailable(this.start_time)) {
+                    const first_open = this.time_options.find(t => !this.is_slot_unavailable(t));
                     this.start_time = first_open || '';
                 }
             },
@@ -54,9 +72,33 @@
             get selected_court() {
                 return this.court_rates[this.court_id] || null;
             },
+            get price_breakdown() {
+                if (!this.start_time) {
+                    return { day_hours: 0, night_hours: 0, day_subtotal: 0, night_subtotal: 0, total: 0 };
+                }
+                const start_hour = parseInt(this.start_time.split(':')[0], 10);
+                const end_hour = start_hour + Number(this.duration_hours || 1);
+                let day_hours = 0;
+                let night_hours = 0;
+                for (let h = start_hour; h < end_hour; h++) {
+                    if (h >= this.night_start_hour) {
+                        night_hours++;
+                    } else {
+                        day_hours++;
+                    }
+                }
+                const day_subtotal = day_hours * this.day_rate;
+                const night_subtotal = night_hours * this.night_rate;
+                return {
+                    day_hours,
+                    night_hours,
+                    day_subtotal,
+                    night_subtotal,
+                    total: day_subtotal + night_subtotal,
+                };
+            },
             get estimated_total() {
-                if (!this.selected_court) return 0;
-                return this.selected_court.rate * Number(this.duration_hours || 1);
+                return this.price_breakdown.total;
             },
             get end_time_label() {
                 if (!this.start_time) return '-';
@@ -136,11 +178,12 @@
                                     required
                                     class="input-brutal font-mono"
                                 >
-                                    <option value="" disabled x-show="start_time === ''">-- Semua slot hari ini sudah tutup (H-1 jam) --</option>
+                                    <option value="" disabled x-show="start_time === ''">-- Tidak ada slot tersedia --</option>
                                     @foreach ($start_time_options as $time_option)
                                         <option
                                             value="{{ $time_option }}"
-                                            :disabled="is_slot_closed('{{ $time_option }}')"
+                                            x-show="!is_outside_operating_hours('{{ $time_option }}')"
+                                            :disabled="is_slot_unavailable('{{ $time_option }}')"
                                             x-text="is_slot_closed('{{ $time_option }}') ? '{{ $time_option }} WIB — TUTUP (H-1 JAM)' : '{{ $time_option }} WIB'"
                                         >{{ $time_option }} WIB</option>
                                     @endforeach
@@ -172,8 +215,9 @@
                         </div>
 
                         <div class="border-2 border-black dark:border-zinc-700 bg-brutal_tint dark:bg-brutal_dark p-4 text-xs font-bold space-y-1">
-                            <div>Jam Operasional Venue: <span class="font-mono">{{ $open_time }} – {{ $close_time }} WIB</span></div>
-                            <div>Batas waktu unggah bukti transfer: <span class="font-mono">30 menit</span> setelah pesanan dibuat.</div>
+                            <div>Jam Operasional: <span class="font-mono">Senin–Jumat 15:00–22:00 WIB | Sabtu–Minggu 07:00–22:00 WIB</span></div>
+                            <div>Tarif Sewa: <span class="font-mono">Siang (07:00–18:00) Rp 75.000/jam | Malam (18:00–22:00) Rp 100.000/jam</span></div>
+                            <div>Batas waktu unggah bukti transfer: <span class="font-mono">30 menit</span> setelah pesanan dibuat (minimal H-1 jam sebelum main).</div>
                         </div>
 
                         <div class="pt-2 flex flex-wrap items-center gap-3">
@@ -214,9 +258,13 @@
                         <span class="font-bold">Durasi Sewa</span>
                         <span class="font-mono font-black" x-text="duration_hours + ' Jam'"></span>
                     </div>
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="font-bold">Tarif per Jam</span>
-                        <span class="font-mono font-bold" x-text="selected_court ? format_rupiah(selected_court.rate) : '-'"></span>
+                    <div class="flex items-center justify-between gap-2" x-show="price_breakdown.day_hours > 0">
+                        <span class="font-bold">Jam Siang (<span x-text="price_breakdown.day_hours"></span> jam &times; Rp 75.000)</span>
+                        <span class="font-mono font-bold" x-text="format_rupiah(price_breakdown.day_subtotal)"></span>
+                    </div>
+                    <div class="flex items-center justify-between gap-2" x-show="price_breakdown.night_hours > 0">
+                        <span class="font-bold">Jam Malam (<span x-text="price_breakdown.night_hours"></span> jam &times; Rp 100.000)</span>
+                        <span class="font-mono font-bold" x-text="format_rupiah(price_breakdown.night_subtotal)"></span>
                     </div>
                 </div>
 

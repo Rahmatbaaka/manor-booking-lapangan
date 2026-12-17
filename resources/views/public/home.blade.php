@@ -26,7 +26,7 @@
                                 {{ $venue_name }}
                             </span>
                             <span class="bg-white text-black border-2 border-black px-2.5 py-0.5 font-mono text-xs font-extrabold">
-                                BUKA {{ $open_time }} – {{ $close_time }} WIB
+                                SEN–JUM 15:00–22:00 | SAB–MIN 07:00–22:00 WIB
                             </span>
                         </div>
 
@@ -86,17 +86,13 @@
 
                                 <div class="border-2 border-black dark:border-zinc-700 bg-brutal_cream dark:bg-brutal_dark p-4">
                                     <div class="text-[11px] font-black uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
-                                        Tarif Mulai Dari
+                                        Tarif Sewa per Jam
                                     </div>
-                                    <div class="mt-1 font-mono text-xl sm:text-2xl font-black text-black dark:text-white">
-                                        @if ($min_hourly_rate > 0)
-                                            Rp {{ number_format($min_hourly_rate, 0, ',', '.') }}
-                                        @else
-                                            -
-                                        @endif
+                                    <div class="mt-1 font-mono text-sm sm:text-base font-black text-black dark:text-white">
+                                        Siang (07–18): Rp 75.000
                                     </div>
-                                    <div class="text-xs font-bold text-zinc-700 dark:text-zinc-300">
-                                        per jam sewa
+                                    <div class="font-mono text-sm sm:text-base font-black text-black dark:text-brutal_yellow">
+                                        Malam (18–22): Rp 100.000
                                     </div>
                                 </div>
                             </div>
@@ -221,8 +217,8 @@
                                     {{ $court->court_name }}
                                 </h3>
 
-                                <div class="inline-block bg-brutal_yellow text-black border-2 border-black px-3 py-1 font-mono text-sm font-black shadow-brutal_sm">
-                                    Rp {{ number_format($court->hourly_rate, 0, ',', '.') }} / JAM
+                                <div class="inline-block bg-brutal_yellow text-black border-2 border-black px-3 py-1 font-mono text-xs sm:text-sm font-black shadow-brutal_sm">
+                                    Rp 75.000 (Siang) &bull; Rp 100.000 (Malam) / JAM
                                 </div>
 
                                 @if ($court->facilities)
@@ -326,6 +322,7 @@
             <div class="flex flex-wrap items-center gap-3 p-4 border-2 border-black dark:border-zinc-700 bg-brutal_cream dark:bg-brutal_dark">
                 <span class="text-xs font-black uppercase tracking-wider mr-1">Keterangan Slot:</span>
                 <span class="badge-brutal bg-emerald-300 text-black">TERSEDIA</span>
+                <span class="badge-brutal bg-amber-300 text-black">MENUNGGU PEMBAYARAN</span>
                 <span class="badge-brutal bg-manor_orange text-black">PROSES BAYAR</span>
                 <span class="badge-brutal bg-red-400 text-black">TERBOOKING</span>
                 <span class="badge-brutal bg-purple-300 text-black">DIBLOKIR / KEGIATAN</span>
@@ -352,7 +349,7 @@
                                     </h3>
                                 </div>
                                 <span class="font-mono text-xs sm:text-sm font-black bg-brutal_yellow text-black border-2 border-black px-2.5 py-1">
-                                    Rp {{ number_format($court->hourly_rate, 0, ',', '.') }} / JAM
+                                    75k (07–18) &bull; 100k (18–22)
                                 </span>
                             </div>
 
@@ -366,6 +363,7 @@
                                             $slot_classes = match ($slot_status) {
                                                 'booked' => 'bg-red-400 text-black',
                                                 'pending' => 'bg-manor_orange text-black',
+                                                'waiting_payment' => 'bg-amber-300 text-black cursor-not-allowed',
                                                 'blocked' => 'bg-purple-300 text-black',
                                                 'closed' => 'bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 opacity-85 cursor-not-allowed',
                                                 'maintenance' => 'bg-zinc-300 text-zinc-800',
@@ -375,6 +373,7 @@
                                             $slot_text = match ($slot_status) {
                                                 'booked' => 'TERBOOKING',
                                                 'pending' => 'PROSES BAYAR',
+                                                'waiting_payment' => 'MENUNGGU PEMBAYARAN',
                                                 'blocked' => 'DIBLOKIR / KEGIATAN',
                                                 'closed' => 'TUTUP (H-1 JAM)',
                                                 'maintenance' => 'MAINTENANCE',
@@ -387,10 +386,11 @@
                                                 href="{{ auth()->check() ? route('user.bookings.create', ['court_id' => $court->id, 'date' => $selected_date, 'start_time' => $time_slot['label']]) : route('login') }}"
                                                 class="border-2 border-black p-2.5 text-center shadow-brutal_sm active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all {{ $slot_classes }}"
                                             >
-                                                <div class="font-mono text-xs sm:text-sm font-black">
-                                                    {{ $time_slot['label'] }}
+                                                <div class="flex items-center justify-between gap-1 font-mono text-xs sm:text-sm font-black">
+                                                    <span>{{ $time_slot['label'] }}</span>
+                                                    <span class="bg-black text-brutal_yellow px-1.5 py-0.5 text-[10px]">{{ $time_slot['price_label'] }}</span>
                                                 </div>
-                                                <div class="mt-0.5 text-[10px] font-black uppercase tracking-wider">
+                                                <div class="mt-1 text-[10px] font-black uppercase tracking-wider">
                                                     {{ $slot_text }}
                                                 </div>
                                             </a>
@@ -399,10 +399,11 @@
                                                 @if ($block_reason) title="{{ $block_reason }}" @endif
                                                 class="border-2 border-black p-2.5 text-center shadow-brutal_sm {{ $slot_classes }}"
                                             >
-                                                <div class="font-mono text-xs sm:text-sm font-black">
-                                                    {{ $time_slot['label'] }}
+                                                <div class="flex items-center justify-between gap-1 font-mono text-xs sm:text-sm font-black">
+                                                    <span>{{ $time_slot['label'] }}</span>
+                                                    <span class="bg-black/80 text-white px-1.5 py-0.5 text-[10px]">{{ $time_slot['price_label'] }}</span>
                                                 </div>
-                                                <div class="mt-0.5 text-[10px] font-black uppercase tracking-wider">
+                                                <div class="mt-1 text-[10px] font-black uppercase tracking-wider">
                                                     {{ $slot_text }}
                                                 </div>
                                             </div>
